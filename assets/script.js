@@ -3,16 +3,33 @@
 (function () {
   "use strict";
 
+  /* أي تحديث أو رجوع للصفحة يبدأ من أولها */
+  function jumpTop() {
+    var de = document.documentElement;
+    var prev = de.style.scrollBehavior;
+    de.style.scrollBehavior = "auto";
+    window.scrollTo(0, 0);
+    de.style.scrollBehavior = prev;
+  }
+  if (location.hash) {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (err) {}
+  }
+  jumpTop();
+  window.addEventListener("load", function () {
+    jumpTop();
+    requestAnimationFrame(jumpTop);
+    setTimeout(jumpTop, 80);
+    setTimeout(jumpTop, 250);
+  });
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted) { jumpTop(); }
+  });
+
   var root = document.documentElement;
   var header = document.querySelector(".site-header");
 
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
-  function setHeaderHeight() {
-    if (header) root.style.setProperty("--header-h", header.offsetHeight + "px");
-  }
-  setHeaderHeight();
-  window.addEventListener("resize", setHeaderHeight);
-  window.addEventListener("load", setHeaderHeight);
+  /* ارتفاع الهيدر ثابت من الـCSS (--header-h) — مفيش قياس بالجافاسكربت عشان ما يكبرش لو القايمة مفتوحة وقت الـresize */
 
   /* ---------- بناء المعرض وأزواج قبل/بعد من assets/data.js ---------- */
   var ARROW_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>';
@@ -113,14 +130,21 @@
       hit.className = "cmp-hit";
       hit.setAttribute("aria-hidden", "true");
 
+      /* الخط والمقبض ومنطقة السحب في طبقة واحدة بتتحرك بـtransform بس،
+         فما فيهاش layout ومعاها القص في نفس الفريم */
+      var track = document.createElement("span");
+      track.className = "cmp-track";
+      track.setAttribute("aria-hidden", "true");
+      track.appendChild(line);
+      track.appendChild(knob);
+      track.appendChild(hit);
+
       fig.appendChild(after);
       fig.appendChild(before);
       fig.appendChild(tagBefore);
       fig.appendChild(tagAfter);
-      fig.appendChild(line);
+      fig.appendChild(track);
       fig.appendChild(range);
-      fig.appendChild(knob);
-      fig.appendChild(hit);
       card.appendChild(fig);
 
       if (p.note) {
@@ -292,7 +316,6 @@
 
   function setFallMode() {
     if (!fall) return;
-    setHeaderHeight();
     fallOn = fallSupported();
     root.classList.toggle("fall-scroll", fallOn);
     if (fallOn) { updateFall(); } else { resetFall(); }
@@ -319,7 +342,6 @@
     }
   }
 
-
   /* ---------- "شلون نشتغل": خطوة مع كل سكرول ---------- */
   var howSec = document.getElementById("how");
   var howWrap = howSec ? howSec.querySelector(".wrap") : null;
@@ -327,10 +349,12 @@
   var STEPS_AT = [0.08, 0.38, 0.68];
   var stepsOn = false;
   var stepsTicking = false;
+  /* على التلفون (٦٨٠ وأقل) الكرت يمشي مع الصفحة عادي، بدون تثبيت */
+  var stepsWide = window.matchMedia("(min-width: 681px)");
 
   function stepsSupported() {
     var sticky = !!(window.CSS && window.CSS.supports && window.CSS.supports("position", "sticky"));
-    return sticky && !mqMotion.matches;
+    return sticky && !mqMotion.matches && stepsWide.matches;
   }
 
   function paintSteps(p) {
@@ -373,6 +397,7 @@
     window.addEventListener("resize", setStepsMode);
     window.addEventListener("load", setStepsMode);
     if (mqMotion.addEventListener) mqMotion.addEventListener("change", setStepsMode);
+    if (stepsWide.addEventListener) stepsWide.addEventListener("change", setStepsMode);
   }
 
   /* ---------- إعدادات سريعة ---------- */
@@ -394,18 +419,16 @@
     var cc = d.slice(0, d.length - 8);
     return (cc ? "+" + cc + " " : "") + local.slice(0, 4) + " " + local.slice(4);
   }
-  var waNum = document.getElementById("waNum");
-  if (waNum && WHATSAPP) waNum.textContent = fmtPhone(WHATSAPP);
-  var phoneRow = document.getElementById("phoneRow");
-  if (phoneRow) {
+  var waSideEl = document.getElementById("waSide");
+  if (waSideEl && WHATSAPP) waSideEl.setAttribute("aria-label", "واتساب " + fmtPhone(WHATSAPP));
+  var phoneBtn = document.getElementById("phoneBtn");
+  if (phoneBtn) {
     if (PHONE) {
-      phoneRow.setAttribute("href", "tel:" + PHONE);
-      phoneRow.hidden = false;
-      // يظهر محلي بدون رمز الدولة: 5520 5979
-      var phoneNum = document.getElementById("phoneNum");
-      if (phoneNum) phoneNum.textContent = fmtPhone(PHONE);
+      phoneBtn.setAttribute("href", "tel:" + PHONE);
+      phoneBtn.setAttribute("aria-label", "اتصال " + fmtPhone(PHONE));
+      phoneBtn.hidden = false;
     } else {
-      phoneRow.hidden = true;
+      phoneBtn.hidden = true;
     }
   }
 
@@ -453,73 +476,135 @@
      السحب شغال من "شريط المسك" اللي على الخط بس (76 بكسل حوالين الخط)،
      مش من أي مكان في الصورة. كده الضغط على الصورة أو على سهم الكاروسيل
      ما بيحركش الخط، والضغط على الخط ما بيحركش الكاروسيل. */
+  /* لو الصفحة اتسكرولت أو المقاس اتغيّر، المقاس المحفوظ بيتلغى ويتقاس تاني عند أول حركة */
+  var cmpRectsInvalidate = [];
+  function invalidateCmpRects() {
+    for (var i = 0; i < cmpRectsInvalidate.length; i++) cmpRectsInvalidate[i]();
+  }
+  window.addEventListener("scroll", invalidateCmpRects, { passive: true });
+  window.addEventListener("resize", invalidateCmpRects);
+
   Array.prototype.forEach.call(document.querySelectorAll(".cmp"), function (cmp) {
     var range = cmp.querySelector(".cmp-range");
     var p = 50;
-    var dragId = null, started = false, touchMode = false;
+    var dragId = null, started = false;
     var sx = 0, sy = 0, st = 0;
+    var rect = null;      /* مقاس الصورة: ينقاس مرة عند بداية السحب، مش مع كل حركة */
+    var pending = null;   /* آخر موضع جاي من الصبع، بنرسمه مرة واحدة بس في الفريم */
+    var rafId = 0;
 
-    function set(v) {
-      if (!(v === v)) return;
+    /* الرسم كله في مكان واحد: --p للقص و--pn لحركة المقبض والخط،
+       والاتنين على نفس العنصر في نفس الفريم، فالقص والمقبض ما يتفرّقوش أبدًا. */
+    function paint(v) {
       if (v < 0) v = 0; else if (v > 100) v = 100;
       p = v;
-      cmp.style.setProperty("--p", p.toFixed(2) + "%");
+      cmp.style.setProperty("--p", v.toFixed(2) + "%");
+      cmp.style.setProperty("--pn", v.toFixed(2));
       if (range) {
         var rv = parseFloat(range.value);
         if (!(Math.abs(rv - p) < 0.5)) range.value = p;
       }
     }
-    function at(clientX) {
-      var r = cmp.getBoundingClientRect();
-      if (!r.width) return p;
-      return ((clientX - r.left) / r.width) * 100;
+    function flush() {
+      rafId = 0;
+      if (pending === null) return;
+      var v = pending;
+      pending = null;
+      paint(v);
     }
+    /* كل حركة بتتسجّل كأحدث قيمة، والرسم بيحصل مرة واحدة قبل رسم الفريم —
+       كذا لو الصبع بعت ٣ حركات في فريم واحد بنرسم الأخيرة بس، والفليك السريع ما يتأخرش */
+    function set(v) {
+      if (!(v === v)) return;
+      pending = v;
+      if (!rafId) rafId = window.requestAnimationFrame(flush);
+    }
+    function measure() { rect = cmp.getBoundingClientRect(); }
+    function at(clientX) {
+      if (!rect || !rect.width) measure();
+      if (!rect || !rect.width) return p;
+      return ((clientX - rect.left) / rect.width) * 100;
+    }
+    function begin() { measure(); cmp.classList.add("is-dragging"); }
+    function finish() { cmp.classList.remove("is-dragging"); }
+    cmpRectsInvalidate.push(function () { rect = null; });
 
     /* الضغط في أي مكان على الصورة: الخط ينط للمكان، والسحب يكمّل من هناك.
        على الموبايل: التمرير العمودي يظل شغال، والحركة الأفقية هي اللي تحرك الخط. */
     cmp.addEventListener("pointerdown", function (e) {
       if (e.button) return;
+      if (e.pointerType === "touch") return;   /* اللمس له مساره الخاص تحت */
       dragId = e.pointerId;
-      touchMode = e.pointerType !== "mouse";
-      started = !touchMode;
+      started = true;
       sx = e.clientX; sy = e.clientY; st = Date.now();
-      if (started) set(at(e.clientX));
+      begin();
+      set(at(e.clientX));
       try { cmp.setPointerCapture(dragId); } catch (err) {}
-      if (!touchMode) e.preventDefault();   /* عشان المتصفح ما يبدأ سحب الصورة نفسه */
+      e.preventDefault();   /* عشان المتصفح ما يبدأ سحب الصورة نفسه */
     });
     /* منع سحب الصورة الافتراضي (كان بيلغي السحب ويحرك الكاروسيل) */
     cmp.addEventListener("dragstart", function (e) { e.preventDefault(); });
 
     cmp.addEventListener("pointermove", function (e) {
       if (dragId === null || e.pointerId !== dragId) return;
-      if (!started) {
-        var dx = Math.abs(e.clientX - sx), dy = Math.abs(e.clientY - sy);
-        if (dx > 6 && dx > dy) { started = true; set(at(e.clientX)); } else { return; }
-      }
       set(at(e.clientX));
     });
 
     function endDrag(e) {
       if (dragId === null) return;
       /* ضغطة سريعة بدون سحب = ينط للمكان على طول */
-      if (!started && e.type === "pointerup" && Date.now() - st < 600 &&
+      if (e.type === "pointerup" && Date.now() - st < 600 &&
           Math.abs(e.clientX - sx) < 8 && Math.abs(e.clientY - sy) < 8) {
         set(at(e.clientX));
       }
       try { cmp.releasePointerCapture(dragId); } catch (err) {}
       dragId = null;
       started = false;
+      finish();
     }
     cmp.addEventListener("pointerup", endDrag);
     cmp.addEventListener("pointercancel", endDrag);
 
+    /* ---------- مسار اللمس (أندرويد/آيفون) ----------
+       ما نلمسش التمرير العمودي: لو الحركة عمودية نسيب الصفحة تتسكرول.
+       ولو أفقية نقفل الحركة على الخط ونحرّكه مع الصبع. */
+    var tStartX = 0, tStartY = 0, tStartT = 0, tLock = null;
+    cmp.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1) { tLock = "vertical"; return; }
+      var t = e.touches[0];
+      tStartX = t.clientX; tStartY = t.clientY; tStartT = Date.now(); tLock = null;
+      measure();   /* مرة واحدة قبل ما الصبع يتحرك، عشان ما نقراش المقاس في كل حركة */
+    }, { passive: true });
+    cmp.addEventListener("touchmove", function (e) {
+      if (tLock === "vertical" || e.touches.length !== 1) return;
+      var t = e.touches[0];
+      var dx = t.clientX - tStartX, dy = t.clientY - tStartY;
+      if (tLock === null) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        tLock = (Math.abs(dx) > Math.abs(dy)) ? "horizontal" : "vertical";
+        if (tLock === "horizontal") begin();
+      }
+      if (tLock !== "horizontal") return;
+      if (e.cancelable) e.preventDefault();
+      set(at(t.clientX));
+    }, { passive: false });
+    cmp.addEventListener("touchend", function (e) {
+      /* دوسة سريعة بدون سحب = الخط ينط للمكان */
+      if (tLock === null && Date.now() - tStartT < 600) {
+        var t = e.changedTouches[0];
+        if (t && Math.abs(t.clientX - tStartX) < 8 && Math.abs(t.clientY - tStartY) < 8) set(at(t.clientX));
+      }
+      tLock = null;
+      finish();
+    }, { passive: true });
+    cmp.addEventListener("touchcancel", function () { tLock = null; finish(); }, { passive: true });
+
     /* كيبورد */
     if (range) range.addEventListener("input", function () { set(parseFloat(range.value) || 0); });
 
-    set(50);
+    paint(50);
   });
 
-  /* ---------- كاروسيل قبل/بعد: بيتحرك لوحده وبيلف ---------- */
   var rail = document.getElementById("cmpRail");
   if (rail) {
     if (rail.querySelectorAll(".cmp-card").length < 2) {
@@ -529,6 +614,7 @@
     }
     var railPaused = false, railResume = 0;
     var slow = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var narrow = window.matchMedia("(max-width: 680px)"); /* على التلفون الكارت واحد بالعرض، فما فيه داعي للمشي التلقائي */
     var RAIL_SPEED = 0.6;    // بكسل في الفريم
     var RAIL_FORWARD = true; // true = الكروت بتمشي من اليمين للشمال وتلف. false = العكس.
 
@@ -552,7 +638,7 @@
     }
 
     function railStep() {
-      if (!railPaused && !slow.matches && rail.scrollWidth > rail.clientWidth + 4) {
+      if (!railPaused && !slow.matches && !narrow.matches && rail.scrollWidth > rail.clientWidth + 4) {
         var card = RAIL_FORWARD ? rail.firstElementChild : rail.lastElementChild;
         if (card) {
           var w = card.getBoundingClientRect().width + railGap();
@@ -608,151 +694,34 @@
         railResume = window.setTimeout(resume, 900);
       });
     });
+
+    /* على التلفون: ارتفاع الشريط = ارتفاع الكارت الظاهر، عشان الفراغ فوق وتحت يبقى مضبوط */
+    var railFitTimer = 0;
+    function railFit() {
+      if (!narrow.matches) { rail.style.height = ""; return; }
+      var cards = rail.querySelectorAll(".cmp-card");
+      if (!cards.length) { rail.style.height = ""; return; }
+      var cs = window.getComputedStyle(rail);
+      var padStart = parseFloat(cs.paddingLeft) || 0;
+      var padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      var edge = rail.getBoundingClientRect().left + padStart;
+      var best = 0, bestD = Infinity;
+      for (var i = 0; i < cards.length; i++) {
+        var r = cards[i].getBoundingClientRect();
+        var d = Math.abs(r.left - edge);
+        if (d < bestD) { bestD = d; best = r.height; }
+      }
+      if (best > 0) rail.style.height = Math.round(best + padY) + "px";
+    }
+    function railFitSoon() {
+      window.clearTimeout(railFitTimer);
+      railFitTimer = window.setTimeout(railFit, 140);
+    }
+    rail.addEventListener("scroll", railFitSoon, { passive: true });
+    window.addEventListener("resize", railFitSoon);
+    if (narrow.addEventListener) narrow.addEventListener("change", railFitSoon);
+    window.addEventListener("load", railFit);
+    railFit();
   }
 
-  /* ---------- فورم الطلب: يتبعت للسيرفر ويوصلك على الإيميل ---------- */
-  // ★ الإعداد الوحيد المطلوب: رابط استقبال الطلبات (Formspree / Getform / سيرفرك الخاص).
-  // حطّه بين علامات التنصيص، مثال: "https://formspree.io/f/xxxxxxxx"
-  // إذا ظل فاضي، الضغط على «أرسل الطلب» يطلّع رسالة إن الطلب ما انرسل.
-  var FORM_ENDPOINT = "";
-
-  var form = document.getElementById("contactForm");
-  if (form) {
-    var sendBtn = document.getElementById("sendBtn");
-    var statusBox = document.getElementById("formStatus");
-    var photoInput = document.getElementById("placePhoto");
-    var photoName = document.getElementById("placePhotoName");
-    var honeypot = document.getElementById("website");
-    var sending = false;
-
-    var MSG_OK = "وصلنا طلبك، وبنرد عليك بأقرب وقت.";
-    var MSG_FAIL = "ما قدرنا نرسل الطلب. جرّب مرة ثانية، أو كلّمنا على واتساب.";
-
-    var CHECKS = {
-      name: function (v) {
-        if (!v.trim()) return "اكتب اسمك.";
-        if (v.trim().length < 2) return "الاسم قصير — اكتب اسمك كامل.";
-        return "";
-      },
-      phone: function (v) {
-        var t = v.trim();
-        if (!t) return "اكتب رقم هاتفك.";
-        if (/[^\d+\s()\-]/.test(t)) return "الرقم فيه حروف — اكتب أرقام بس.";
-        var digits = t.replace(/\D/g, "");
-        if (digits.length < 8 || digits.length > 15) return "الرقم ما يبين صح — اكتبه مع رمز الدولة.";
-        return "";
-      },
-      placeType: function (v) {
-        return v ? "" : "اختار نوع المكان.";
-      },
-      note: function (v) {
-        if (!v.trim()) return "اكتب لنا شنو تحتاج.";
-        if (v.trim().length < 5) return "اكتب تفاصيل أكثر شوي.";
-        return "";
-      }
-    };
-
-    function fieldOf(key) {
-      var el = document.getElementById(key);
-      return el ? el.closest(".field") : null;
-    }
-    function setError(key, msg) {
-      var wrap = fieldOf(key);
-      var box = document.getElementById("err-" + key);
-      if (wrap) wrap.classList.toggle("is-invalid", !!msg);
-      if (box) {
-        box.textContent = msg || "";
-        box.hidden = !msg;
-      }
-    }
-    function clearErrors() {
-      Object.keys(CHECKS).forEach(function (k) { setError(k, ""); });
-    }
-    function showStatus(kind, text) {
-      if (!statusBox) return;
-      statusBox.textContent = text;
-      statusBox.className = "form-status " + (kind === "ok" ? "is-ok" : "is-err");
-      statusBox.hidden = false;
-    }
-    function hideStatus() {
-      if (statusBox) { statusBox.hidden = true; statusBox.textContent = ""; }
-    }
-    function setSending(on) {
-      sending = on;
-      if (!sendBtn) return;
-      if (on) {
-        sendBtn.setAttribute("data-label", sendBtn.textContent);
-        sendBtn.textContent = "جاري الإرسال...";
-        sendBtn.disabled = true;
-        sendBtn.setAttribute("aria-busy", "true");
-      } else {
-        var back = sendBtn.getAttribute("data-label");
-        sendBtn.textContent = back || "أرسل الطلب";
-        sendBtn.disabled = false;
-        sendBtn.removeAttribute("aria-busy");
-      }
-    }
-
-    if (photoInput && photoName) {
-      photoInput.addEventListener("change", function () {
-        var f = photoInput.files && photoInput.files[0];
-        photoName.textContent = f ? f.name : "ارفع صورة";
-      });
-    }
-
-    Object.keys(CHECKS).forEach(function (key) {
-      var el = document.getElementById(key);
-      if (!el) return;
-      var ev = el.tagName === "SELECT" ? "change" : "input";
-      el.addEventListener(ev, function () {
-        if (el.closest(".field") && el.closest(".field").classList.contains("is-invalid")) setError(key, "");
-      });
-    });
-
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      if (sending) return;
-      clearErrors();
-      hideStatus();
-
-      // مصيدة السبام: لو أحد عبّاها، نتعامل كأنه نجح بدون ما نرسل شي
-      if (honeypot && honeypot.value.trim()) {
-        form.reset();
-        if (photoName) photoName.textContent = "ارفع صورة";
-        showStatus("ok", MSG_OK);
-        return;
-      }
-
-      var firstBad = null;
-      Object.keys(CHECKS).forEach(function (key) {
-        var el = document.getElementById(key);
-        if (!el) return;
-        var msg = CHECKS[key](el.value);
-        setError(key, msg);
-        if (msg && !firstBad) firstBad = el;
-      });
-      if (firstBad) { firstBad.focus(); return; }
-
-      if (!FORM_ENDPOINT) { showStatus("err", MSG_FAIL); return; }
-
-      var data = new FormData(form);
-      data.append("source", "الموقع — فورم كلمنا عن مكانك");
-      data.append("page", location.href);
-
-      setSending(true);
-      fetch(FORM_ENDPOINT, { method: "POST", body: data, headers: { "Accept": "application/json" } })
-        .then(function (res) {
-          if (!res.ok) throw new Error("HTTP " + res.status);
-          setSending(false);
-          form.reset();
-          if (photoName) photoName.textContent = "ارفع صورة";
-          clearErrors();
-          showStatus("ok", MSG_OK);
-        })
-        .catch(function () {
-          setSending(false);
-          showStatus("err", MSG_FAIL);
-        });
-    });
-  }
 })();
