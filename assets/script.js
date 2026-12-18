@@ -219,127 +219,45 @@
     revealItems.forEach(function (el) { el.classList.add("is-in"); });
   }
 
-  /* ---------- سكشن الشلال: سكرول ثابت + ميّة بتنزل ---------- */
-  var fall = document.querySelector(".fall");
-  var fallSticky = document.querySelector(".fall-sticky");
-  var streams = document.getElementById("streams");
-  var waterBase = document.getElementById("waterBase");
-  var STREAMS = [];
-  var bw0 = document.getElementById("bw0");
-  var bwA = document.getElementById("bwA");
-  var bwB = document.getElementById("bwB");
-  var bwC = document.getElementById("bwC");
-  var ripples = document.getElementById("ripples");
-  var steps = Array.prototype.slice.call(document.querySelectorAll("[data-step]"));
-  var mqWide = window.matchMedia("(min-width: 981px)");
+  /* ---------- سكشن الكروت المتراكمة: كل كارت جديد يدفّ اللي قبله لورا ---------- */
+  var stackItems = Array.prototype.slice.call(document.querySelectorAll(".stack-item"));
+  var stackCards = stackItems.map(function (el) { return el.querySelector(".stack-card"); });
   var mqMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var fallOn = false;
-  var fallTicking = false;
+  var stackMotion = mqMotion;
+  var stackTicking = false;
 
-  function fallSupported() {
-    var sticky = !!(window.CSS && window.CSS.supports && window.CSS.supports("position", "sticky"));
-    return sticky && mqWide.matches && !mqMotion.matches;
-  }
-
-  // خيوط الميّة: كل خيط بيطول بمعدل مختلف فيبان النزول طبيعي مش خط مستقيم
-  function buildStreams() {
-    if (!streams || STREAMS.length) return;
-    var NS = "http://www.w3.org/2000/svg";
-    for (var i = 0; i < 26; i++) {
-      var r = document.createElementNS(NS, "rect");
-      r.setAttribute("x", (145 + i * 6.95).toFixed(2));
-      r.setAttribute("y", "-420");
-      r.setAttribute("width", "10.2");
-      r.setAttribute("height", "420");
-      r.setAttribute("rx", "1.2");
-      r.setAttribute("fill", "url(#edgeFade)");
-      streams.appendChild(r);
-      var off = Math.abs(i - 12.5) / 12.5;
-      var wave = 0.5 + 0.5 * Math.sin(i * 0.45 + 0.4);
-      var micro = (((i * 53) % 7) / 6 - 0.5) * 0.12;
-      var jitter = 0.80 + 0.34 * wave + micro;
-      STREAMS.push({ el: r, delay: 0.09 * off + 0.05 * micro, jitter: jitter });
+  function updateStack() {
+    var n = stackItems.length;
+    if (!n) return;
+    var vh = window.innerHeight || 800;
+    var span = vh * 0.55;
+    var arrive = [];
+    for (var i = 0; i < n; i++) {
+      var top = stackItems[i].getBoundingClientRect().top;
+      var stickyTop = parseFloat(window.getComputedStyle(stackItems[i]).top) || 0;
+      arrive.push(i === 0 ? 0 : clamp01(1 - (top - stickyTop) / span));
+    }
+    for (var k = 0; k < n; k++) {
+      var sum = 0;
+      for (var j = k + 1; j < n; j++) sum += arrive[j];
+      var card = stackCards[k];
+      if (stackMotion.matches) { card.style.removeProperty("--s"); card.style.removeProperty("--dim"); continue; }
+      card.style.setProperty("--s", (1 - 0.045 * sum).toFixed(4));
+      card.style.setProperty("--dim", Math.min(0.55, 0.15 * sum).toFixed(3));
     }
   }
 
-  var WATER_TOP = 258;
-  var WATER_BOTTOM = 468;
-  var WATER_SPAN = WATER_BOTTOM - WATER_TOP;
-
-  var fallPhoto = document.querySelector(".fall-photo");
-
-  function paintWater(p) {
-    if (fallPhoto) fallPhoto.style.setProperty("--w", p.toFixed(3));
-    // حافة الميّة بتنزل من فوق لتحت، وبعدها الحوض بيتعبى
-    var reach = WATER_SPAN + 90;
-    if (STREAMS.length && fallOn) {
-      if (streams) streams.setAttribute("display", "inline");
-      if (waterBase) waterBase.setAttribute("display", "none");
-      for (var i = 0; i < STREAMS.length; i++) {
-        var st = STREAMS[i];
-        var prog = clamp01((p - st.delay) / (1 - st.delay));
-        var len = prog * reach * st.jitter;
-        st.el.setAttribute("transform", "translate(0," + (WATER_TOP + len).toFixed(1) + ")");
-      }
-    }
-
-    var q = clamp01((p - 0.62) / 0.38);
-    var k = 0.16 + 0.84 * q;
-    if (bw0) { bw0.setAttribute("rx", (176 * k).toFixed(1)); bw0.setAttribute("ry", (16 * k).toFixed(2)); }
-    if (bwA) { bwA.setAttribute("rx", (168 * k).toFixed(1)); bwA.setAttribute("ry", (15 * k).toFixed(2)); }
-    if (bwB) { bwB.setAttribute("rx", (136 * k).toFixed(1)); bwB.setAttribute("ry", (9 * k).toFixed(2)); }
-    if (bwC) { bwC.setAttribute("rx", (66 * k).toFixed(1)); bwC.setAttribute("ry", (7 * k).toFixed(2)); bwC.setAttribute("opacity", (0.18 * k).toFixed(3)); }
-    if (ripples) ripples.setAttribute("opacity", (0.65 * clamp01((q - 0.45) / 0.55)).toFixed(3));
+  function onStackScroll() {
+    if (stackTicking) return;
+    stackTicking = true;
+    window.requestAnimationFrame(function () { stackTicking = false; updateStack(); });
   }
 
-  function resetFall() {
-    if (streams) streams.setAttribute("display", "none");
-    if (waterBase) waterBase.removeAttribute("display");
-    paintWater(1);
-    steps.forEach(function (el) { el.style.opacity = ""; el.style.transform = ""; });
-  }
-
-  function updateFall() {
-    if (!fallOn || !fall || !fallSticky) return;
-    var dist = fall.offsetHeight - fallSticky.offsetHeight;
-    if (dist <= 0) return;
-    var p = clamp01(-fall.getBoundingClientRect().top / dist);
-    paintWater(p);
-    for (var i = 0; i < steps.length; i++) {
-      var el = steps[i];
-      var at = parseFloat(el.getAttribute("data-at") || "0");
-      var local = clamp01((p - at) / 0.16);
-      el.style.opacity = local.toFixed(3);
-      el.style.transform = "translate3d(0," + ((1 - local) * 22).toFixed(1) + "px,0)";
-    }
-  }
-
-  function setFallMode() {
-    if (!fall) return;
-    fallOn = fallSupported();
-    root.classList.toggle("fall-scroll", fallOn);
-    if (fallOn) { updateFall(); } else { resetFall(); }
-  }
-
-  function onFallScroll() {
-    if (!fallOn || fallTicking) return;
-    fallTicking = true;
-    window.requestAnimationFrame(function () {
-      fallTicking = false;
-      updateFall();
-    });
-  }
-
-  buildStreams();
-  if (fall) {
-    setFallMode();
-    window.addEventListener("scroll", onFallScroll, { passive: true });
-    window.addEventListener("resize", setFallMode);
-    window.addEventListener("load", setFallMode);
-    if (mqWide.addEventListener) {
-      mqWide.addEventListener("change", setFallMode);
-      mqMotion.addEventListener("change", setFallMode);
-    }
+  if (stackItems.length) {
+    updateStack();
+    window.addEventListener("scroll", onStackScroll, { passive: true });
+    window.addEventListener("resize", onStackScroll);
+    window.addEventListener("load", updateStack);
   }
 
   /* ---------- "شلون نشتغل": خطوة مع كل سكرول ---------- */
