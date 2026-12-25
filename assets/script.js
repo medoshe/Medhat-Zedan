@@ -4,7 +4,12 @@
   "use strict";
 
   /* أي تحديث أو رجوع للصفحة يبدأ من أولها */
+  var userMoved = false;
+  ["touchstart", "wheel", "keydown", "pointerdown"].forEach(function (ev) {
+    window.addEventListener(ev, function () { userMoved = true; }, { passive: true, once: true });
+  });
   function jumpTop() {
+    if (userMoved) return;
     var de = document.documentElement;
     var prev = de.style.scrollBehavior;
     de.style.scrollBehavior = "auto";
@@ -22,7 +27,7 @@
     setTimeout(jumpTop, 250);
   });
   window.addEventListener("pageshow", function (e) {
-    if (e.persisted) { jumpTop(); }
+    if (e.persisted) { userMoved = false; jumpTop(); }
   });
 
   var root = document.documentElement;
@@ -213,7 +218,7 @@
           io.unobserve(entry.target);
         }
       });
-    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+    }, { rootMargin: "0px 0px 15% 0px", threshold: 0 });
     revealItems.forEach(function (el) { io.observe(el); });
   } else {
     revealItems.forEach(function (el) { el.classList.add("is-in"); });
@@ -225,16 +230,23 @@
   var mqMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var stackMotion = mqMotion;
   var stackTicking = false;
+  var stackSize = null;
 
   function updateStack() {
     var n = stackItems.length;
     if (!n) return;
-    var vh = window.innerHeight || 800;
-    var span = vh * 0.55;
+    if (!stackSize || stackSize.w !== window.innerWidth) {
+      stackSize = {
+        w: window.innerWidth,
+        span: (window.innerHeight || 800) * 0.55,
+        tops: stackItems.map(function (el) { return parseFloat(window.getComputedStyle(el).top) || 0; })
+      };
+    }
+    var span = stackSize.span;
     var arrive = [];
     for (var i = 0; i < n; i++) {
       var top = stackItems[i].getBoundingClientRect().top;
-      var stickyTop = parseFloat(window.getComputedStyle(stackItems[i]).top) || 0;
+      var stickyTop = stackSize.tops[i];
       arrive.push(i === 0 ? 0 : clamp01(1 - (top - stickyTop) / span));
     }
     for (var k = 0; k < n; k++) {
@@ -264,7 +276,7 @@
   var howSec = document.getElementById("how");
   var howWrap = howSec ? howSec.querySelector(".wrap") : null;
   var stepCards = howSec ? Array.prototype.slice.call(howSec.querySelectorAll(".step")) : [];
-  var STEPS_AT = [0.08, 0.38, 0.68];
+  var STEPS_AT = [0.06, 0.38, 0.70];
   var stepsOn = false;
   var stepsTicking = false;
   /* على التلفون (٦٨٠ وأقل) الكرت يمشي مع الصفحة عادي، بدون تثبيت */
@@ -348,6 +360,308 @@
     } else {
       phoneBtn.hidden = true;
     }
+  }
+
+  /* ---------- فورم الطلب: يفتح واتساب برسالة جاهزة ---------- */
+  /* رابط استقبال الطلبات. لو فاضي، الطلب يروح على الواتساب */
+  var FORM_ENDPOINT = "";
+  var reqForm = document.getElementById("reqForm");
+  if (reqForm) {
+    var field = function (n) { return reqForm.elements.namedItem(n); };
+
+    /* ---------- المنطقة: قائمة قابلة للبحث ---------- */
+    var AREAS = [
+      ["العاصمة", ["مدينة الكويت", "شرق", "المرقاب", "القبلة", "الصوابر", "دسمان", "الوطية", "الصالحية", "بنيد القار", "الدسمة", "الدعية", "الدوحة", "ضاحية عبدالله السالم", "الشامية", "الفيحاء", "النزهة", "المنصورية", "الروضة", "القادسية", "العديلية", "الخالدية", "كيفان", "الشويخ", "الشويخ الصناعية", "الصليبيخات", "شمال غرب الصليبيخات", "القيروان", "النهضة", "غرناطة", "السرة", "اليرموك", "قرطبة", "حدائق السور"]],
+      ["حولي", ["حولي", "السالمية", "الرميثية", "الجابرية", "مشرف", "بيان", "البدع", "أنجفة", "النقرة", "ميدان حولي", "ضاحية مبارك العبدالله", "سلوى", "جنوب السرة", "الزهراء", "الصديق", "حطين", "السلام", "الشهداء", "الشعب"]],
+      ["الفروانية", ["الفروانية", "خيطان", "خيطان الجديدة", "أبرق خيطان", "جليب الشيوخ", "العارضية", "العارضية الصناعية", "العمرية", "الأندلس", "إشبيلية", "الفردوس", "الرابية", "الرحاب", "الرقعي", "الري", "الشدادية", "العباسية", "الحساوي", "الضجيج", "ضاحية صباح الناصر", "ضاحية عبدالله المبارك", "غرب عبدالله المبارك", "جنوب عبدالله المبارك"]],
+      ["مبارك الكبير", ["مبارك الكبير", "صباح السالم", "العدان", "القرين", "القصور", "المسيلة", "المسايل", "أبو فطيرة", "أبو الحصانية", "صبحان", "الفنيطيس", "الوسطى", "غرب أبو فطيرة"]],
+      ["الأحمدي", ["الأحمدي", "الفحيحيل", "المنقف", "المهبولة", "أبو حليفة", "الصباحية", "جنوب الصباحية", "الرقة", "هدية", "الظهر", "الفنطاس", "العقيلة", "المقوع", "الوفرة", "الوفرة الزراعية", "الزور", "الخيران", "مدينة الخيران", "ميناء عبدالله", "بنيدر", "الجليعة", "الضباعية", "واره", "الشعيبة", "النويصيب", "ضاحية جابر العلي", "ضاحية فهد الأحمد", "ضاحية علي صباح السالم", "مدينة صباح الأحمد", "مدينة صباح الأحمد البحرية"]],
+      ["الجهراء", ["الجهراء القديمة", "الجهراء الجديدة", "الصليبية", "النعيم", "القصر", "الواحة", "أمغرة", "تيماء", "النسيم", "العيون", "القيصرية", "العبدلي", "كاظمة", "مدينة سعد العبدالله", "الصبية", "الروضتين", "كبد", "مدينة الحرير", "السالمي", "المطلاع", "مدينة نواف الأحمد", "جابر الأحمد"]],
+    ];
+
+    var areaSel = document.getElementById("areaSel");
+    var areaOtherWrap = document.getElementById("areaOtherWrap");
+    var areaOther = document.getElementById("areaOther");
+    var areaTrigger = document.getElementById("areaTrigger");
+    var areaValue = document.getElementById("areaValue");
+    var areaPanel = document.getElementById("areaPanel");
+    var areaSearch = document.getElementById("areaSearch");
+    var areaList = document.getElementById("areaList");
+    var areaEmpty = document.getElementById("areaEmpty");
+    var areaOtherBtn = document.getElementById("areaOtherBtn");
+    var AREA_PLACEHOLDER = "اختار المنطقة";
+
+    /* الحقل ياخد طوله من النص: سطر واحد في الأصل، ويكبر لما يلزم */
+    function growField(el, maxPx) {
+      if (!el) return;
+      el.style.height = "auto";
+      var h = Math.min(el.scrollHeight, maxPx);
+      el.style.height = h + "px";
+      el.style.overflowY = el.scrollHeight > maxPx ? "auto" : "hidden";
+    }
+    function onGrowInput(el, maxPx) {
+      if (el.value.indexOf("\n") !== -1) {
+        el.value = el.value.replace(/\s*\n+\s*/g, " ");
+      }
+      growField(el, maxPx);
+    }
+
+    /* صندوق كبير (تفاصيل إضافية): بيفضل بنفس طوله الطبيعي وينمو بس لما النص يحتاج سطر جديد */
+    function growBig(el, maxPx) {
+      if (!el) return;
+      if (!el.dataset.minH) {
+        el.style.height = "auto";
+        el.dataset.minH = String(Math.round(el.getBoundingClientRect().height));
+      }
+      var floor = parseInt(el.dataset.minH, 10) || 0;
+      el.style.height = "auto";
+      var need = Math.max(floor, el.scrollHeight);
+      el.style.height = Math.min(need, maxPx) + "px";
+      el.style.overflowY = el.scrollHeight > maxPx ? "auto" : "hidden";
+    }
+
+    function areaIsOther() { return areaSel.value === "__other"; }
+    function areaText() {
+      return areaIsOther() ? areaOther.value.trim() : areaSel.value;
+    }
+    function syncAreaOther(focusIt) {
+      var other = areaIsOther();
+      areaOtherWrap.hidden = !other;
+      areaOther.required = other;
+      if (!other) { areaOther.value = ""; areaOther.setCustomValidity(""); }
+      growField(areaOther, 140);
+      if (other && focusIt) areaOther.focus();
+    }
+
+    /* تطبيع عربي للبحث: التشكيل والتطويل، همزات الألف، الألف المقصورة، التاء المربوطة */
+    function normAr(v) {
+      return String(v)
+        .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "")
+        .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627")
+        .replace(/\u0649/g, "\u064A")
+        .replace(/\u0629/g, "\u0647")
+        .replace(/\u0624/g, "\u0648")
+        .replace(/\u0626/g, "\u064A")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    }
+
+    var areaActive = -1;
+
+    function areaOptions() {
+      return Array.prototype.slice.call(areaList.querySelectorAll(".area-opt"));
+    }
+
+    function paintActive() {
+      var opts = areaOptions();
+      opts.forEach(function (o, i) { o.classList.toggle("is-active", i === areaActive); });
+      if (opts[areaActive]) {
+        opts[areaActive].scrollIntoView({ block: "nearest" });
+        areaSearch.setAttribute("aria-activedescendant", opts[areaActive].id);
+      } else {
+        areaSearch.removeAttribute("aria-activedescendant");
+      }
+    }
+
+    function renderAreas(q) {
+      var nq = normAr(q);
+      var frag = document.createDocumentFragment();
+      var n = 0;
+      AREAS.forEach(function (g) {
+        var items = g[1].filter(function (a) {
+          return !nq || normAr(a).indexOf(nq) !== -1;
+        });
+        if (!items.length) return;
+        var head = document.createElement("div");
+        head.className = "area-group";
+        head.textContent = g[0];
+        frag.appendChild(head);
+        items.forEach(function (a) {
+          var o = document.createElement("div");
+          o.className = "area-opt";
+          o.id = "areaOpt" + (n++);
+          o.setAttribute("role", "option");
+          o.setAttribute("aria-selected", areaSel.value === a ? "true" : "false");
+          o.textContent = a;
+          frag.appendChild(o);
+        });
+      });
+      areaList.innerHTML = "";
+      areaList.appendChild(frag);
+      areaList.scrollTop = 0;
+      areaEmpty.hidden = n > 0;
+      areaActive = n ? 0 : -1;
+      /* لو فيه منطقة مختارة بالفعل، ابدأ منها */
+      if (!nq && areaSel.value && !areaIsOther()) {
+        var opts = areaOptions();
+        for (var i = 0; i < opts.length; i++) {
+          if (opts[i].textContent === areaSel.value) { areaActive = i; break; }
+        }
+      }
+      paintActive();
+    }
+
+    /* اللوحة تفضل جوه الشاشة: سقف ٢٨٨px (٢٤٠ على التلفون)، ولو مفيش مكان تحت تفتح فوق */
+    function fitAreaPanel() {
+      if (areaPanel.hidden) return;
+      var r = areaTrigger.getBoundingClientRect();
+      var cap = window.innerWidth <= 560 ? 240 : 288;
+      var gap = 16;
+      var below = window.innerHeight - r.bottom - gap;
+      var above = r.top - gap;
+      var up = below < Math.min(cap, 190) && above > below;
+      var room = up ? above : below;
+      areaPanel.classList.toggle("is-up", up);
+      areaPanel.style.maxHeight = Math.max(150, Math.min(cap, room)) + "px";
+    }
+
+    function openAreaPanel() {
+      if (!areaPanel.hidden) return;
+      areaPanel.hidden = false;
+      areaTrigger.setAttribute("aria-expanded", "true");
+      areaTrigger.classList.add("is-open");
+      areaSearch.value = "";
+      renderAreas("");
+      fitAreaPanel();
+      growField(areaSearch, 76);
+      areaSearch.focus();
+    }
+
+    function closeAreaPanel(refocus) {
+      if (areaPanel.hidden) return;
+      areaPanel.hidden = true;
+      areaTrigger.setAttribute("aria-expanded", "false");
+      areaTrigger.classList.remove("is-open");
+      if (refocus) areaTrigger.focus();
+    }
+
+    function chooseArea(value, isOther) {
+      areaSel.value = isOther ? "__other" : value;
+      areaValue.textContent = isOther ? "أخرى" : value;
+      closeAreaPanel(false);
+      syncAreaOther(isOther);
+      if (!isOther) areaTrigger.focus();
+    }
+
+    if (areaTrigger) {
+      areaTrigger.addEventListener("click", function () {
+        if (areaPanel.hidden) openAreaPanel(); else closeAreaPanel(true);
+      });
+      areaTrigger.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+          e.preventDefault();
+          openAreaPanel();
+        }
+      });
+      areaSearch.addEventListener("input", function () {
+        onGrowInput(areaSearch, 76);
+        renderAreas(areaSearch.value);
+      });
+      areaSearch.addEventListener("keydown", function (e) {
+        var opts = areaOptions();
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (opts.length) { areaActive = Math.min(opts.length - 1, areaActive + 1); paintActive(); }
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (opts.length) { areaActive = Math.max(0, areaActive - 1); paintActive(); }
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          if (opts[areaActive]) chooseArea(opts[areaActive].textContent, false);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          closeAreaPanel(true);
+        }
+      });
+      areaList.addEventListener("click", function (e) {
+        var o = e.target.closest ? e.target.closest(".area-opt") : null;
+        if (o) chooseArea(o.textContent, false);
+      });
+      areaOtherBtn.addEventListener("click", function () { chooseArea("", true); });
+      document.addEventListener("click", function (e) {
+        if (areaPanel.hidden) return;
+        if (!(e.target.closest && e.target.closest(".area-pick"))) closeAreaPanel(false);
+      });
+      window.addEventListener("resize", fitAreaPanel);
+      window.addEventListener("scroll", function () { if (!areaPanel.hidden) fitAreaPanel(); }, { passive: true });
+      areaOther.addEventListener("invalid", function () {
+        areaOther.setCustomValidity("اكتب اسم المنطقة");
+      });
+      areaOther.addEventListener("input", function () {
+        areaOther.setCustomValidity("");
+        onGrowInput(areaOther, 140);
+      });
+      reqForm.addEventListener("reset", function () {
+        setTimeout(function () {
+          areaSel.value = "";
+          areaValue.textContent = AREA_PLACEHOLDER;
+          closeAreaPanel(false);
+          syncAreaOther(false);
+          areaSearch.value = "";
+          growField(areaSearch, 76);
+          growField(areaOther, 140);
+        }, 0);
+      });
+      syncAreaOther(false);
+
+      var ideaBox = document.getElementById("idea");
+      if (ideaBox) {
+        growBig(ideaBox, 260);
+        ideaBox.addEventListener("input", function () { growBig(ideaBox, 260); });
+        reqForm.addEventListener("reset", function () {
+          setTimeout(function () { growBig(ideaBox, 260); }, 0);
+        });
+      }
+    }
+
+    reqForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var status = document.getElementById("reqStatus");
+      function say(text) { status.textContent = text; status.hidden = false; }
+      /* لو فيه رابط استقبال: الطلب يوصل مباشرة */
+      if (FORM_ENDPOINT) {
+        var btn = reqForm.querySelector("button[type=submit]");
+        btn.disabled = true;
+        fetch(FORM_ENDPOINT, { method: "POST", body: new FormData(reqForm), headers: { Accept: "application/json" } })
+          .then(function (r) {
+            if (!r.ok) throw new Error(r.status);
+            reqForm.reset();
+            say("وصلنا طلبك، وبنرد عليك بأقرب وقت.");
+          })
+          .catch(function () { say("الإرسال ما صار، جرّب مرة ثانية أو كلمنا على الواتساب."); })
+          .then(function () { btn.disabled = false; });
+        return;
+      }
+      say("طلبك جاهز في الواتساب، اضغط إرسال علشان يوصلنا.");
+      var lines = ["طلب مشروع من الموقع"];
+      [["name", "الاسم"], ["size", "المساحة التقريبية (م²)"], ["idea", "التفاصيل"]].forEach(function (x) {
+        var v = field(x[0]).value.trim();
+        if (v) lines.push(x[1] + ": " + v);
+      });
+      var areaVal = areaSel ? areaText() : "";
+      if (areaVal) lines.splice(1, 0, "المنطقة: " + areaVal);
+      window.location.href = "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(lines.join("\n"));
+    });
+  }
+
+  /* ---------- عدّاد سنين الخبرة: من 1 لحد 20 أول ما يظهر ---------- */
+  var yearsNum = document.getElementById("yearsNum");
+  if (yearsNum && "IntersectionObserver" in window) {
+    yearsNum.textContent = "1";
+    var yearsIO = new IntersectionObserver(function (entries) {
+      if (!entries[entries.length - 1].isIntersecting) return;
+      yearsIO.disconnect();
+      var start = null;
+      window.requestAnimationFrame(function count(now) {
+        if (start === null) start = now;
+        var t = Math.min(1, (now - start) / 480);
+        var eased = Math.sin(t * Math.PI / 2);   /* ease-out sine: smooth start, soft landing */
+        yearsNum.textContent = String(1 + Math.round(19 * eased));
+        if (t < 1) window.requestAnimationFrame(count);
+      });
+    }, { threshold: 1, rootMargin: "0px 0px -10% 0px" });
+    yearsIO.observe(yearsNum.parentNode);
   }
 
   /* ---------- تمييز القسم الحالي في القائمة ---------- */

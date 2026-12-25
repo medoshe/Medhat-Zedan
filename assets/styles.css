@@ -388,7 +388,7 @@ ul{margin:0;padding:0;list-style:none}
 /* ---------------- الفوتر ---------------- */
 .site-footer{background:var(--green);color:#dcebe4;padding-block:46px 28px;margin-top:0}
 .footer-top{display:flex;align-items:center;justify-content:space-between;gap:26px;flex-wrap:wrap}
-.footer-nav{display:flex;gap:22px;font-size:15px;font-weight:500}
+.footer-nav{display:flex;gap:22px;font-size:15px;font-weight:500;margin-inline-start:auto}
 .footer-nav a{padding:6px 2px;border-radius:8px}
 .footer-nav a:hover{color:#fff;text-decoration:underline;text-underline-offset:6px}
 .footer-bottom{
@@ -397,6 +397,23 @@ ul{margin:0;padding:0;list-style:none}
   font-size:12.5px;color:#9fc0b2;
 }
 .footer-brand .brand-name{color:#fff}
+
+/* ---------------- حسابات التواصل في الفوتر ---------------- */
+.social{display:flex;align-items:center;gap:10px;margin:0;padding:0;list-style:none}
+.social-link{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:38px;height:38px;border-radius:50%;
+  color:var(--brand,#cfe0d6);
+  background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.14);
+  transition:background-color .2s ease,border-color .2s ease,color .2s ease,transform .2s ease;
+}
+.social-link--tt{--brand:#d3e6dc;--brand-hi:#fff}
+.social-link--ig{--brand:#c991a9;--brand-hi:#e9aec6}
+.social-link--fb{--brand:#8fabce;--brand-hi:#a8c3e6}
+.social-link:hover{color:var(--brand-hi);background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.26);transform:translateY(-1px)}
+.social-link:focus-visible{outline:2px solid #9fd6b8;outline-offset:3px;color:var(--brand-hi)}
+@media (prefers-reduced-motion:reduce){.social-link{transition:none}.social-link:hover{transform:none}}
 
 /* ---------------- واتساب ---------------- */
 .wa-float{
@@ -446,6 +463,7 @@ ul{margin:0;padding:0;list-style:none}
 /* حركة ظهور */
 [data-reveal]{opacity:0;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease}
 [data-reveal].is-in{opacity:1;transform:none}
+.steps[data-reveal]{transition-duration:.38s}
 
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -629,7 +647,7 @@ main > section:not(.hero),
 /* ===========================================================
    "شلون نشتغل": الكرت مثبّت وكل خطوة تطلع مع سكرول
    =========================================================== */
-html.steps-scroll #how{padding-block:0;height:300vh}
+html.steps-scroll #how{padding-block:0;height:240vh}
 html.steps-scroll #how .wrap{
   position:sticky;top:0;
   display:flex;align-items:center;
@@ -654,13 +672,13 @@ html.steps-scroll #how .steps{margin-top:0;width:100%}
   html.steps-scroll #how .step p{font-size:12.5px;line-height:1.6}
 }
 html.steps-scroll #how .step{
-  opacity:0;transform:translate3d(0,20px,0);
-  transition:opacity .45s ease,transform .45s ease;
+  opacity:0;transform:translate3d(0,14px,0);
+  transition:opacity .28s ease,transform .28s ease;
 }
 html.steps-scroll #how .step.is-on{opacity:1;transform:none}
 html.steps-scroll #how .step .num{
   opacity:.4;transform:scale(.88);
-  transition:opacity .45s ease,transform .45s ease;
+  transition:opacity .28s ease,transform .28s ease;
 }
 html.steps-scroll #how .step.is-on .num{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){
@@ -795,5 +813,147 @@ html.steps-scroll #how .step.is-on .num{opacity:1;transform:none}
 
   /* الفوتر: مساحة تحت عشان زر واتساب العايم ما يغطّي سطر الحقوق */
   .site-footer{padding-block:40px 78px}
-  .footer-bottom{font-size:13px;margin-top:22px;padding-top:16px}
+  .footer-bottom{font-size:13px;margin-top:22px;padding-top:16px;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:14px}
+  .social-link{width:44px;height:44px}
 }
+
+
+/* الهيرو ثابت لحد ما الخدمات تغطيه، وبعدها يخرج من ورا باقي الصفحة */
+.hero-cover{position:relative;z-index:0}
+.hero-cover > .section{position:relative;z-index:1}
+
+/* تثبيت رسم الكروت المتحركة على iOS */
+.stack-card{-webkit-backface-visibility:hidden;backface-visibility:hidden;isolation:isolate}
+@media (max-width:980px), (pointer:coarse){
+  .stack-card{transition:transform .12s linear}
+  .stack-card::after{transition:opacity .12s linear}
+}
+/* svh: ارتفاع ثابت حتى لما شريط المتصفح يظهر ويختفي */
+@media (max-width:980px){
+  @supports (height:100svh){
+    .stack-card{height:min(560px,calc(100svh - var(--header-h) - 70px))}
+  }
+}
+/* على التلفون: نفس ارتفاع الصورة في الأربع كروت مهما طال الكلام */
+@media (max-width:980px){
+  .stack-card{grid-template-rows:minmax(0,1fr) 340px}
+  .stack-copy{justify-content:flex-start;min-height:0}
+}
+/* موبايل صغير جداً: نصغّر الكلام عشان الصورة تاخد حقها */
+@media (max-width:980px) and (max-height:620px){
+  .stack-card{grid-template-rows:minmax(0,1fr) 280px}
+  .stack-copy{padding:12px 18px}
+  .stack-num{font-size:30px}
+  .stack-copy h3{font-size:21px}
+  .stack-line{font-size:14px;line-height:1.7;margin-top:6px}
+  .stack-cta{margin-top:8px}
+}
+/* تابلت: نفس ارتفاع الصورة في كل الكروت */
+@media (min-width:600px) and (max-width:980px){
+  .stack-card{grid-template-rows:minmax(0,1fr) 280px}
+}
+
+/* الخبرة */
+.trust{display:flex;align-items:center;justify-content:center;gap:18px;margin:0 auto 40px;max-width:560px}
+.trust strong{font-family:"Alexandria",sans-serif;font-size:56px;line-height:1.2;color:var(--green);direction:ltr}
+.trust p{margin:0;font-size:17px;line-height:1.8}
+
+/* فورم الطلب */
+.req{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 22px;max-width:616px;margin:0 auto 48px;padding:36px 32px 32px;background:#fff;border:1px solid var(--line);border-radius:22px;box-shadow:0 14px 40px rgba(10,42,35,.07)}
+.req label{display:flex;flex-direction:column;gap:10px;font-weight:600;font-size:15px;min-width:0}
+.req label[hidden]{display:none}
+.req input,.req select,.req textarea{width:100%;font:inherit;font-size:16px;font-weight:400;min-height:54px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fbfbf9;color:inherit}
+.req input[type=tel]{text-align:left}
+/* قائمة المنطقة: حقل + لوحة بحث */
+.area-field{display:flex;flex-direction:column;gap:10px;font-weight:600;font-size:15px;min-width:0}
+.area-cap{display:block}
+.area-pick{position:relative;font-weight:400;font-size:16px;min-width:0}
+.area-trigger{
+  position:relative;display:flex;align-items:center;width:100%;height:54px;box-sizing:border-box;
+  padding:12px 14px 12px 32px;border:1px solid var(--line);border-radius:12px;
+  background:#fbfbf9;color:inherit;font:inherit;font-size:16px;font-weight:400;
+  text-align:start;cursor:pointer;
+}
+.area-trigger:focus{outline:none}
+.area-trigger:focus-visible{outline:none;border-color:#9fd6b8;box-shadow:0 0 0 3px rgba(159,214,184,.45)}
+.area-trigger.is-open{border-color:#9fd6b8;box-shadow:0 0 0 3px rgba(159,214,184,.35)}
+.area-value{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.area-chev{position:absolute;left:14px;top:calc(50% - 3px);color:var(--ink);pointer-events:none}
+.area-panel{
+  position:absolute;z-index:40;top:calc(100% + 6px);inset-inline:0;
+  display:flex;flex-direction:column;max-height:288px;overflow:hidden;
+  background:#fff;border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 18px 44px rgba(10,42,35,.16);
+}
+.area-panel.is-up{top:auto;bottom:calc(100% + 6px)}
+.area-panel[hidden]{display:none}
+.area-search-box{padding:10px 10px 8px;border-bottom:1px solid var(--line);flex:none}
+.req .area-search{
+  display:block;width:100%;box-sizing:border-box;height:44px;min-height:44px;
+  padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fbfbf9;
+  font:inherit;font-size:16px;font-weight:400;line-height:22px;color:inherit;
+  resize:none;overflow:hidden;
+}
+/* حقول بتكبر مع الكلام: سطر واحد في الأصل، وتزيد سطر لما النص يحتاج */
+.req textarea.area-grow{
+  display:block;width:100%;box-sizing:border-box;min-height:54px;height:54px;
+  padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fbfbf9;
+  font:inherit;font-size:16px;font-weight:400;line-height:28px;color:inherit;
+  resize:none;overflow:hidden;
+}
+.req textarea.area-grow:focus,.req textarea.area-grow:focus-visible{outline:none;border-color:#9fd6b8;box-shadow:0 0 0 3px rgba(159,214,184,.35)}
+/* صندوق البحث يفضل أقصر من حقل المنطقة */
+.req textarea.area-search{min-height:44px;height:44px;line-height:22px;padding:10px 12px;border-radius:10px}
+.req .area-search:focus,.req .area-search:focus-visible{outline:none;border-color:#9fd6b8;box-shadow:0 0 0 3px rgba(159,214,184,.35)}
+.area-list{overflow-y:auto;flex:1 1 auto;padding:6px 0;-webkit-overflow-scrolling:touch}
+.area-group{
+  position:sticky;top:0;z-index:1;background:#fff;padding:8px 14px 5px;
+  font-size:12.5px;font-weight:700;color:#5c7a6d;
+}
+.area-opt{padding:9px 14px;font-size:15px;font-weight:400;line-height:1.7;cursor:pointer}
+.area-opt:hover,.area-opt.is-active{background:var(--mint)}
+.area-opt[aria-selected="true"]{background:var(--mint);font-weight:600}
+.area-empty{margin:0;padding:14px 14px 16px;font-size:14px;font-weight:400;color:#6b7b73}
+.area-empty[hidden]{display:none}
+.area-other{
+  flex:none;border:0;border-top:1px solid var(--line);background:#fbfbf9;color:var(--green);
+  font:inherit;font-size:15px;font-weight:600;padding:14px;text-align:start;cursor:pointer;
+}
+.area-other:hover{background:var(--mint)}
+@media (max-width:560px){
+  .area-panel{max-height:240px}
+}
+.req textarea{min-height:100px;resize:none}
+.req textarea.idea-grow{resize:none;overflow:hidden}
+.req input:focus,.req input:focus-visible,.req textarea:focus,.req textarea:focus-visible,.req select:focus,.req select:focus-visible{outline:none;border-color:#9fd6b8;box-shadow:0 0 0 3px rgba(159,214,184,.35)}
+.req-wide{grid-column:1/-1}
+.req-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.req-end p{margin:0;font-size:13px;color:#6b7b73}
+.req-end .btn{min-height:52px;padding-inline:28px;cursor:pointer}
+@media (max-width:560px){
+  .req{grid-template-columns:minmax(0,1fr);gap:18px;padding:22px 18px}
+  .req-end .btn{width:100%;justify-content:center}
+}
+
+/* الفورم + كارت "تحب نتكلم؟" */
+.contact-grid{display:grid;grid-template-columns:minmax(0,1.27fr) minmax(0,1fr);gap:24px;align-items:start}
+.contact-grid .req{max-width:none;margin:0}
+.talk{background:var(--mint-2);border-radius:22px;padding:32px}
+.talk h2{margin:0;font-size:28px}
+.talk p{margin:14px 0 0;line-height:1.9;color:#3f574d}
+.talk ul{list-style:none;margin:20px 0 0;padding:0}
+.talk li > *{display:flex;align-items:center;gap:10px;min-height:44px;color:#3f574d;text-decoration:none}
+.talk li svg{flex:none;color:var(--green)}
+.talk a:hover{color:var(--green);text-decoration:underline}
+.req-status{margin:-6px 0 0;padding:14px 16px;border:1px solid #bcd8c6;border-radius:12px;background:var(--mint);color:#1d5a3f;font-size:15px}
+.req-status[hidden]{display:none}
+@media (max-width:980px){
+  .contact-grid{grid-template-columns:minmax(0,1fr);max-width:616px;margin:0 auto}
+}
+
+/* زرار الإرسال بعرض الفورم */
+.req-end .btn{width:100%;justify-content:center;border-radius:14px;font-size:16px}
+.req-end p{width:100%;text-align:center}
+
+/* عرض ثابت للرقم عشان الكلام ما يتهزّش وهو بيعد */
+.trust strong{min-width:2.3em;text-align:center;font-variant-numeric:tabular-nums}
